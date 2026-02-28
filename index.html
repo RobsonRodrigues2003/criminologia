@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Trilha da Criminologia - Nucci</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root { --p: #2c3e50; --a: #27ae60; --s: #e74c3c; --bg: #f4f7f6; }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; margin: 0; padding: 0; }
+        body { font-family: 'Inter', sans-serif; background: var(--bg); display: flex; align-items: center; justify-content: center; min-height: 100vh; color: var(--p); }
+        .box { background: #fff; padding: 40px; border-radius: 24px; box-shadow: 0 4px 25px rgba(0,0,0,0.05); width: 90%; max-width: 420px; text-align: center; transition: 0.4s; }
+        .fullscreen { max-width: 800px !important; }
+        .hidden { display: none !important; }
+        h1 { font-size: 1rem; font-weight: 800; text-transform: uppercase; letter-spacing: 2px; margin-bottom: 25px; color: #bdc3c7; }
+        input { width: 100%; padding: 15px; margin-bottom: 12px; border: 1.5px solid #eee; border-radius: 12px; outline: none; font-size: 1rem; }
+        button { width: 100%; padding: 16px; margin: 8px 0; border: none; border-radius: 12px; font-weight: 700; cursor: pointer; transition: 0.2s; }
+        .btn-main { background: var(--p); color: #fff; }
+        .btn-sec { background: #fff; color: var(--p); border: 2px solid #eee; }
+        .btn-go { background: var(--a); color: #fff; }
+        #chart-area { width: 100%; height: 350px; margin-top: 20px; }
+        .status-msg { font-size: 0.85rem; margin-top: 15px; color: #95a5a6; }
+    </style>
+</head>
+<body>
+
+<div class="box" id="main-container">
+    <div id="scr-portal">
+        <h1>Criminologia</h1>
+        <input type="text" id="aluno-nome" placeholder="Seu Nome Completo">
+        <button class="btn-main" onclick="entrarComoAluno()">INICIAR DESAFIO</button>
+        <div style="margin:20px 0; border-top:1px solid #eee;"></div>
+        <button class="btn-sec" onclick="ir('scr-login-prof')">PAINEL PROFESSOR</button>
+    </div>
+
+    <div id="scr-wait" class="hidden">
+        <h2 id="lock-icon" style="font-size:3rem; margin-bottom:10px;">🔒</h2>
+        <h2 id="wait-title">Aguardando Liberação</h2>
+        <p class="status-msg">O professor ainda não abriu a sala para respostas.</p>
+    </div>
+
+    <div id="scr-quiz" class="hidden">
+        <h2 style="color:var(--a); margin-bottom:15px;">SALA ABERTA</h2>
+        <div id="pergunta-container">
+            <p id="q-txt" style="text-align:left; font-weight:bold; margin-bottom:15px;"></p>
+            <div id="q-opts"></div>
+        </div>
+    </div>
+
+    <div id="scr-login-prof" class="hidden">
+        <h1>Autenticação</h1>
+        <input type="password" id="pass-prof" placeholder="Senha">
+        <button class="btn-main" onclick="validarProf()">ENTRAR</button>
+        <button class="btn-sec" onclick="ir('scr-portal')" style="border:none">Voltar</button>
+    </div>
+
+    <div id="scr-dash" class="hidden">
+        <h1>Controle</h1>
+        <div id="menu-p">
+            <button class="btn-go" onclick="cmdSala('liberado')">LIBERAR SALA</button>
+            <button style="background:var(--s); color:#fff;" onclick="cmdSala('bloqueado')">BLOQUEAR SALA</button>
+            <button class="btn-sec" onclick="abrirRanking()">RANKING AO VIVO</button>
+        </div>
+        <div id="rank-p" class="hidden">
+            <div id="chart-area"><canvas id="canvasRank"></canvas></div>
+            <button class="btn-sec" onclick="fecharRanking()" style="margin-top:15px">VOLTAR</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const API = 'https://script.google.com/macros/s/AKfycbyNuC2unRVAvQgvUPIJ-TAEActpSswG9MRRYYvVGethcXlo1fYR4Bjw2ZY-UsftvL6EGg/exec';
+    let nomeUsuario = "";
+    let statusGlobal = "bloqueado";
+    let rankChart = null;
+
+    function ir(id) {
+        document.querySelectorAll('.box > div').forEach(d => d.classList.add('hidden'));
+        document.getElementById(id).classList.remove('hidden');
+    }
+
+    // MONITORAMENTO EM TEMPO REAL
+    setInterval(async () => {
+        try {
+            const r = await fetch(API + '?t=' + Date.now());
+            const d = await r.json();
+            statusGlobal = d.status;
+
+            const naEspera = !document.getElementById('scr-wait').classList.contains('hidden');
+            const noQuiz = !document.getElementById('scr-quiz').classList.contains('hidden');
+
+            if (statusGlobal === 'liberado' && naEspera) {
+                ir('scr-quiz'); 
+                // Inicia o quiz pela primeira vez se estiver na espera
+            } else if (statusGlobal === 'bloqueado' && noQuiz) {
+                ir('scr-wait'); // Expulsa o aluno se o professor bloquear
+            }
+        } catch(e) { console.log("Erro de conexão"); }
+    }, 4000);
+
+    function entrarComoAluno() {
+        nomeUsuario = document.getElementById('aluno-nome').value;
+        if(!nomeUsuario) return alert("Informe seu nome.");
+        ir('scr-wait');
+    }
+
+    function validarProf() {
+        if(document.getElementById('pass-prof').value === '1202!') ir('scr-dash');
+        else alert("Senha incorreta.");
+    }
+
+    async function cmdSala(s) {
+        try {
+            await fetch(API, {method:'POST', mode:'no-cors', body: JSON.stringify({tipo:'CONFIG', status:s})});
+            alert("Sala " + s.toUpperCase());
+        } catch(e){}
+    }
+
+    function abrirRanking() {
+        document.getElementById('menu-p').classList.add('hidden');
+        document.getElementById('rank-p').classList.remove('hidden');
+        document.getElementById('main-container').classList.add('fullscreen');
+        renderizarRanking();
+    }
+
+    function fecharRanking() {
+        document.getElementById('menu-p').classList.remove('hidden');
+        document.getElementById('rank-p').classList.add('hidden');
+        document.getElementById('main-container').classList.remove('fullscreen');
+    }
+
+    async function renderizarRanking() {
+        try {
+            const r = await fetch(API);
+            const d = await r.json();
+            const top = d.ranking.map(x => ({n: x[1], v: parseInt(x[2])})).sort((a,b) => b.v - a.v).slice(0, 5);
+            
+            const ctx = document.getElementById('canvasRank').getContext('2d');
+            if(rankChart) rankChart.destroy();
+            rankChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: top.map(x => x.n),
+                    datasets: [{ label: 'XP', data: top.map(x => x.v), backgroundColor: '#27ae60', borderRadius: 10 }]
+                },
+                options: { indexAxis: 'y', maintainAspectRatio: false }
+            });
+        } catch(e){}
+    }
+</script>
+</body>
+</html>
